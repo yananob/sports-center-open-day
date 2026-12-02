@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Services\AiParserService;
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -87,5 +92,50 @@ class AiParserServiceTest extends TestCase
         $this->assertSame('09:00～13:00', $this->service->normalizeTimeSlot('9:00～13:00'));
         $this->assertSame('09:30～11:45', $this->service->normalizeTimeSlot('9:30～11:45'));
         $this->assertSame('17:00～21:00', $this->service->normalizeTimeSlot('17:00～21:00'));
+    }
+
+    public function testParseSchedulesUsesGeminiApi(): void
+    {
+        $environmentVariable = 'GEMINI_API_KEY_SPORTS_CENTER_OPEN_DAY';
+        $previousApiKey = getenv($environmentVariable);
+        putenv($environmentVariable . '=test-gemini-api-key');
+
+        $history = [];
+        $handler = HandlerStack::create(new MockHandler([
+            new Response(200, [], json_encode([
+                'candidates' => [
+                    [
+                        'content' => [
+                            'parts' => [
+                                ['text' => '{"schedules":[{"date":"2026-12-10","timeSlot":"09:00～12:00","location":"体育館","activities":"卓球"}]}'],
+                            ],
+                        ],
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR)),
+        ]));
+        $handler->push(Middleware::history($history));
+
+        try {
+            $service = new AiParserService(new NullLogger(), new Client(['handler' => $handler]));
+            $schedules = $service->parseSchedules('center1', 'Center One', '開放デー情報', 'https://example.com');
+
+            $request = $history[0]['request'];
+            $this->assertSame('/v1beta/models/gemini-2.5-flash:generateContent', $request->getUri()->getPath());
+            $this->assertSame('test-gemini-api-key', $request->getHeaderLine('x-goog-api-key'));
+            $this->assertArrayNotHasKey('Authorization', $request->getHeaders());
+
+            $requestBody = json_decode((string) $request->getBody(), true);
+            $this->assertSame('application/json', $requestBody['generationConfig']['responseMimeType']);
+            $this->assertSame('user', $requestBody['contents'][0]['role']);
+            $this->assertCount(1, $schedules);
+            $this->assertSame('2026-12-10', $schedules[0]->date);
+        } finally {
+            if ($previousApiKey === false) {
+                putenv($environmentVariable);
+            } else {
+                putenv($environmentVariable . '=' . $previousApiKey);
+            }
+        }
     }
 }

@@ -50,13 +50,13 @@ class AppConfig
     }
 
     /**
-     * OpenAIのAPIキーを取得します。
+     * GeminiのAPIキーを取得します。
      *
      * @return string APIキー。設定されていない場合は空文字列。
      */
-    public static function getOpenAiApiKey(): string
+    public static function getGeminiApiKey(): string
     {
-        return (string) (getenv('OPENAI_KEY_SPORTS_CENTER_OPEN_DAY') ?: '');
+        return (string) (getenv('GEMINI_API_KEY_SPORTS_CENTER_OPEN_DAY') ?: '');
     }
 
     /**

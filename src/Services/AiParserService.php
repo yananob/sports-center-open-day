@@ -11,7 +11,7 @@ use Carbon\Carbon;
 use Psr\Log\LoggerInterface;
 
 /**
- * MarkdownテキストからAI (OpenAI API) を使用して開放デーのスケジュール情報を解析・抽出するサービス。
+ * MarkdownテキストからAI (Gemini API) を使用して開放デーのスケジュール情報を解析・抽出するサービス。
  */
 class AiParserService
 {
@@ -25,7 +25,7 @@ class AiParserService
         $this->client = $client ?? new Client([
             'timeout' => 60.0,
         ]);
-        $this->apiKey = AppConfig::getOpenAiApiKey();
+        $this->apiKey = AppConfig::getGeminiApiKey();
     }
 
     /**
@@ -41,7 +41,7 @@ class AiParserService
     public function parseSchedules(string $centerId, string $centerName, string $markdown, string $centerUrl): array
     {
         if (empty($this->apiKey)) {
-            throw new \Exception("OpenAI API key is not set.");
+            throw new \Exception("Gemini API key is not set.");
         }
 
         if (trim($markdown) === '') {
@@ -78,23 +78,33 @@ Markdownテキスト:
 $markdown
 EOT;
 
-        $response = $this->client->post('https://api.openai.com/v1/chat/completions', [
+        $response = $this->client->post('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', [
             'headers' => [
-                'Authorization' => 'Bearer ' . $this->apiKey,
+                'x-goog-api-key' => $this->apiKey,
                 'Content-Type'  => 'application/json',
             ],
             'json' => [
-                'model' => 'gpt-6-luna',
-                'messages' => [
-                    ['role' => 'system', 'content' => 'You are a helpful assistant.'],
-                    ['role' => 'user', 'content' => $prompt],
+                'systemInstruction' => [
+                    'parts' => [
+                        ['text' => 'You are a helpful assistant.'],
+                    ],
                 ],
-                'response_format' => ['type' => 'json_object'],
+                'contents' => [
+                    [
+                        'role' => 'user',
+                        'parts' => [
+                            ['text' => $prompt],
+                        ],
+                    ],
+                ],
+                'generationConfig' => [
+                    'responseMimeType' => 'application/json',
+                ],
             ],
         ]);
 
         $body = json_decode((string) $response->getBody(), true);
-        $content = $body['choices'][0]['message']['content'] ?? '[]';
+        $content = $body['candidates'][0]['content']['parts'][0]['text'] ?? '[]';
         $this->logger->info("AI Parser Response: " . $content);
 
         return $this->parseResponseContent($content, $centerId, $centerName, $centerUrl);
