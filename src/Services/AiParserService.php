@@ -78,7 +78,7 @@ Markdownテキスト:
 $markdown
 EOT;
 
-        $response = $this->client->post('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', [
+        $response = $this->client->post('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent', [
             'headers' => [
                 'x-goog-api-key' => $this->apiKey,
                 'Content-Type'  => 'application/json',

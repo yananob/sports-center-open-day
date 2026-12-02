@@ -121,7 +121,7 @@ class AiParserServiceTest extends TestCase
             $schedules = $service->parseSchedules('center1', 'Center One', '開放デー情報', 'https://example.com');
 
             $request = $history[0]['request'];
-            $this->assertSame('/v1beta/models/gemini-2.5-flash:generateContent', $request->getUri()->getPath());
+            $this->assertSame('/v1beta/models/gemini-3.8-flash:generateContent', $request->getUri()->getPath());
             $this->assertSame('test-gemini-api-key', $request->getHeaderLine('x-goog-api-key'));
             $this->assertArrayNotHasKey('Authorization', $request->getHeaders());
 
