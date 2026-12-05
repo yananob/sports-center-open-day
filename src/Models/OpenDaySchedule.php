@@ -39,9 +39,9 @@ class OpenDaySchedule
     public function getCarbonDate(): CarbonInterface
     {
         try {
-            return Carbon::parse($this->date);
+            return Carbon::parse($this->date, 'Asia/Tokyo');
         } catch (\Throwable) {
-            return Carbon::now();
+            return Carbon::now('Asia/Tokyo');
         }
     }
 
@@ -61,7 +61,9 @@ class OpenDaySchedule
     public function isPast(?CarbonInterface $reference = null): bool
     {
         $target = $this->getCarbonDate();
-        $ref = $reference ?? Carbon::now();
+        $ref = ($reference ?? Carbon::now('Asia/Tokyo'))
+            ->copy()
+            ->setTimezone('Asia/Tokyo');
 
         return $target->isBefore($ref->copy()->startOfDay());
     }
