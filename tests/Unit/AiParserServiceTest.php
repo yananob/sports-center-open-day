@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Services\AiParserService;
+use Carbon\Carbon;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -44,6 +45,24 @@ class AiParserServiceTest extends TestCase
         $this->assertSame('体育館', $results[0]->location);
         $this->assertSame('卓球', $results[0]->activities);
         $this->assertSame('https://example.com', $results[0]->centerUrl);
+    }
+
+    public function testParseResponseContentStoresUpdatedAtInJapanStandardTime(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-05 06:03:49', 'UTC'));
+
+        try {
+            $results = $this->service->parseResponseContent(
+                '{"schedules":[{"date":"2026-12-10","activities":"卓球"}]}',
+                'center1',
+                'Center One',
+                'https://example.com'
+            );
+
+            $this->assertSame('2026-12-05 15:03:49', $results[0]->updatedAt);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function testParseResponseContentWithMarkdownCodeBlock(): void

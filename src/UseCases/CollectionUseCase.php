@@ -29,6 +29,7 @@ class CollectionUseCase
     public function execute(): void
     {
         $this->logger->info("Starting schedule collection process.");
+        $this->repository->clearSchedules();
 
         $targets = $this->repository->getTargets();
         $this->logger->info(sprintf("Found %d targets.", count($targets)));

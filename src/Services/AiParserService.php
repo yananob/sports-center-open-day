@@ -58,7 +58,7 @@ class AiParserService
             return [];
         }
 
-        $year = Carbon::now()->year;
+        $year = Carbon::now('Asia/Tokyo')->year;
         $prompt = <<<EOT
 あなたはスポーツセンターの開放デー情報を抽出するアシスタントです。
 提供されたMarkdown形式のテキストから、開放デーのスケジュール情報を全て抽出してください。
@@ -191,7 +191,7 @@ EOT;
         }
 
         $schedules = [];
-        $now = Carbon::now()->toDateTimeString();
+        $now = Carbon::now('Asia/Tokyo')->toDateTimeString();
         foreach ($data as $item) {
             if (!is_array($item)) {
                 continue;
