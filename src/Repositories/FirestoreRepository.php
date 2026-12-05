@@ -108,6 +108,21 @@ class FirestoreRepository
     }
 
     /**
+     * 全てのスケジュール情報を削除します。
+     */
+    public function clearSchedules(): void
+    {
+        $writer = $this->db->bulkWriter();
+        $collection = $this->db->collection($this->rootCollection)->document('data')->collection('schedules');
+
+        foreach ($collection->documents() as $doc) {
+            $writer->delete($doc->reference());
+        }
+
+        $writer->close();
+    }
+
+    /**
      * 全てのスケジュール情報を取得します。
      *
      * @return OpenDaySchedule[]

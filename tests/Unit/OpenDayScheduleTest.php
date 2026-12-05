@@ -71,6 +71,18 @@ class OpenDayScheduleTest extends TestCase
         $this->assertTrue($futureBadmintonOnly->isGray($reference));
     }
 
+    public function testIsPastUsesJapanStandardTimeWhenReferenceIsOmitted(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-11-04 16:00:00', 'UTC'));
+
+        try {
+            $schedule = new OpenDaySchedule('c1', 'Center', '2026-11-04', '09:00～12:00', '場', '卓球', '');
+            $this->assertTrue($schedule->isPast());
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     public function testGetGoogleCalendarUrl(): void
     {
         $schedule = new OpenDaySchedule(
