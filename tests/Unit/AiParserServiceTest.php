@@ -11,6 +11,7 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 class AiParserServiceTest extends TestCase
@@ -100,6 +101,14 @@ class AiParserServiceTest extends TestCase
         $previousApiKey = getenv($environmentVariable);
         putenv($environmentVariable . '=test-gemini-api-key');
 
+        $infoLogs = [];
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->exactly(3))
+            ->method('info')
+            ->willReturnCallback(function ($message, array $context) use (&$infoLogs): void {
+                $infoLogs[] = ['message' => (string) $message, 'context' => $context];
+            });
+
         $history = [];
         $handler = HandlerStack::create(new MockHandler([
             new Response(200, [], json_encode([
@@ -117,11 +126,11 @@ class AiParserServiceTest extends TestCase
         $handler->push(Middleware::history($history));
 
         try {
-            $service = new AiParserService(new NullLogger(), new Client(['handler' => $handler]));
+            $service = new AiParserService($logger, new Client(['handler' => $handler]));
             $schedules = $service->parseSchedules('center1', 'Center One', '開放デー情報', 'https://example.com');
 
             $request = $history[0]['request'];
-            $this->assertSame('/v1beta/models/gemini-3.8-flash:generateContent', $request->getUri()->getPath());
+            $this->assertSame('/v1beta/models/gemini-3.5-flash-lite:generateContent', $request->getUri()->getPath());
             $this->assertSame('test-gemini-api-key', $request->getHeaderLine('x-goog-api-key'));
             $this->assertArrayNotHasKey('Authorization', $request->getHeaders());
 
@@ -130,6 +139,84 @@ class AiParserServiceTest extends TestCase
             $this->assertSame('user', $requestBody['contents'][0]['role']);
             $this->assertCount(1, $schedules);
             $this->assertSame('2026-12-10', $schedules[0]->date);
+
+            $requestLog = $infoLogs[0]['context'];
+            $this->assertTrue($requestLog['api_key_configured']);
+            $this->assertSame('gemini-3.5-flash-lite', $requestLog['model']);
+            $this->assertSame('x-goog-api-key', $requestLog['authentication_header']);
+            $this->assertSame(strlen($requestBody['contents'][0]['parts'][0]['text']), $requestLog['prompt_bytes']);
+            $this->assertSame(hash('sha256', $requestBody['contents'][0]['parts'][0]['text']), $requestLog['prompt_sha256']);
+            $this->assertArrayNotHasKey('x-goog-api-key', $requestLog);
+            $this->assertSame(200, $infoLogs[1]['context']['http_status']);
+        } finally {
+            if ($previousApiKey === false) {
+                putenv($environmentVariable);
+            } else {
+                putenv($environmentVariable . '=' . $previousApiKey);
+            }
+        }
+    }
+
+    public function testParseSchedulesLogsWhenGeminiApiKeyIsMissing(): void
+    {
+        $environmentVariable = 'GEMINI_API_KEY_SPORTS_CENTER_OPEN_DAY';
+        $previousApiKey = getenv($environmentVariable);
+        putenv($environmentVariable);
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())
+            ->method('error')
+            ->with(
+                'Gemini API key is not configured.',
+                [
+                    'environment_variable' => $environmentVariable,
+                    'api_key_configured' => false,
+                ]
+            );
+
+        try {
+            $service = new AiParserService($logger);
+            $this->expectException(\Exception::class);
+            $this->expectExceptionMessage('Gemini API key is not set.');
+            $service->parseSchedules('center1', 'Center One', '開放デー情報', 'https://example.com');
+        } finally {
+            if ($previousApiKey === false) {
+                putenv($environmentVariable);
+            } else {
+                putenv($environmentVariable . '=' . $previousApiKey);
+            }
+        }
+    }
+
+    public function testParseSchedulesLogsGeminiApiErrors(): void
+    {
+        $environmentVariable = 'GEMINI_API_KEY_SPORTS_CENTER_OPEN_DAY';
+        $previousApiKey = getenv($environmentVariable);
+        putenv($environmentVariable . '=test-gemini-api-key');
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())
+            ->method('error')
+            ->with(
+                'Gemini API request failed.',
+                $this->callback(function (array $context): bool {
+                    $this->assertSame('gemini-3.5-flash-lite', $context['model']);
+                    $this->assertTrue($context['api_key_configured']);
+                    $this->assertSame(400, $context['http_status']);
+                    $this->assertStringContainsString('API key not valid', $context['response_body']);
+                    $this->assertArrayNotHasKey('x-goog-api-key', $context);
+                    return true;
+                })
+            );
+
+        $handler = HandlerStack::create(new MockHandler([
+            new Response(400, [], '{"error":{"message":"API key not valid"}}'),
+        ]));
+
+        try {
+            $service = new AiParserService($logger, new Client(['handler' => $handler]));
+            $this->expectException(\GuzzleHttp\Exception\ClientException::class);
+            $service->parseSchedules('center1', 'Center One', '開放デー情報', 'https://example.com');
         } finally {
             if ($previousApiKey === false) {
                 putenv($environmentVariable);

@@ -7,6 +7,8 @@ namespace App\Services;
 use App\AppConfig;
 use App\Models\OpenDaySchedule;
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
+use GuzzleHttp\Exception\RequestException;
 use Carbon\Carbon;
 use Psr\Log\LoggerInterface;
 
@@ -15,6 +17,9 @@ use Psr\Log\LoggerInterface;
  */
 class AiParserService
 {
+    private const API_MODEL = 'gemini-3.5-flash-lite';
+    private const API_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/' . self::API_MODEL . ':generateContent';
+
     private Client $client;
     private string $apiKey;
 
@@ -41,6 +46,10 @@ class AiParserService
     public function parseSchedules(string $centerId, string $centerName, string $markdown, string $centerUrl): array
     {
         if (empty($this->apiKey)) {
+            $this->logger->error("Gemini API key is not configured.", [
+                'environment_variable' => 'GEMINI_API_KEY_SPORTS_CENTER_OPEN_DAY',
+                'api_key_configured' => false,
+            ]);
             throw new \Exception("Gemini API key is not set.");
         }
 
@@ -78,32 +87,76 @@ Markdownテキスト:
 $markdown
 EOT;
 
-        $response = $this->client->post('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent', [
-            'headers' => [
-                'x-goog-api-key' => $this->apiKey,
-                'Content-Type'  => 'application/json',
+        $requestBody = [
+            'systemInstruction' => [
+                'parts' => [
+                    ['text' => 'You are a helpful assistant.'],
+                ],
             ],
-            'json' => [
-                'systemInstruction' => [
+            'contents' => [
+                [
+                    'role' => 'user',
                     'parts' => [
-                        ['text' => 'You are a helpful assistant.'],
+                        ['text' => $prompt],
                     ],
-                ],
-                'contents' => [
-                    [
-                        'role' => 'user',
-                        'parts' => [
-                            ['text' => $prompt],
-                        ],
-                    ],
-                ],
-                'generationConfig' => [
-                    'responseMimeType' => 'application/json',
                 ],
             ],
+            'generationConfig' => [
+                'responseMimeType' => 'application/json',
+            ],
+        ];
+
+        $this->logger->info("Sending Gemini API request.", [
+            'api_key_configured' => true,
+            'method' => 'POST',
+            'endpoint' => self::API_ENDPOINT,
+            'model' => self::API_MODEL,
+            'authentication_header' => 'x-goog-api-key',
+            'system_instruction' => $requestBody['systemInstruction'],
+            'contents_roles' => array_column($requestBody['contents'], 'role'),
+            'contents_part_counts' => array_map(
+                static fn (array $content): int => count($content['parts']),
+                $requestBody['contents']
+            ),
+            'generation_config' => $requestBody['generationConfig'],
+            'prompt_bytes' => strlen($prompt),
+            'prompt_sha256' => hash('sha256', $prompt),
         ]);
 
-        $body = json_decode((string) $response->getBody(), true);
+        try {
+            $response = $this->client->post(self::API_ENDPOINT, [
+                'headers' => [
+                    'x-goog-api-key' => $this->apiKey,
+                    'Content-Type'  => 'application/json',
+                ],
+                'json' => $requestBody,
+            ]);
+        } catch (GuzzleException $exception) {
+            $errorResponse = $exception instanceof RequestException ? $exception->getResponse() : null;
+            $this->logger->error("Gemini API request failed.", [
+                'model' => self::API_MODEL,
+                'api_key_configured' => true,
+                'exception_class' => $exception::class,
+                'exception_message' => $exception->getMessage(),
+                'http_status' => $errorResponse?->getStatusCode(),
+                'request_id' => $errorResponse?->getHeaderLine('x-goog-request-id') ?: null,
+                'response_body' => $errorResponse === null
+                    ? null
+                    : substr((string) $errorResponse->getBody(), 0, 2048),
+            ]);
+            throw $exception;
+        }
+
+        $responseBody = (string) $response->getBody();
+        $body = json_decode($responseBody, true);
+        $this->logger->info("Gemini API response received.", [
+            'model' => self::API_MODEL,
+            'http_status' => $response->getStatusCode(),
+            'response_bytes' => strlen($responseBody),
+            'candidate_count' => count($body['candidates'] ?? []),
+            'finish_reason' => $body['candidates'][0]['finishReason'] ?? null,
+            'prompt_block_reason' => $body['promptFeedback']['blockReason'] ?? null,
+        ]);
         $content = $body['candidates'][0]['content']['parts'][0]['text'] ?? '[]';
         $this->logger->info("AI Parser Response: " . $content);
 
