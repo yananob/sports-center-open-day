@@ -28,7 +28,7 @@
 | 変数名 | 説明 | 備考 |
 | :--- | :--- | :--- |
 | `APP_ENV` | 実行環境の指定。`production`, `test`, `development` のいずれか。 | デフォルト値はなしにする（設定の問題が分かりやすくなるよう）|
-| `OPENAI_KEY_XXXX` | OpenAI API のシークレットキー。 | `XXXX` はアプリごとに変える |
+| `GEMINI_API_KEY_XXXX` | Gemini API のシークレットキー。GCP Secret Manager に保存し、アプリごとに異なるキーを使う。 | `XXXX` はアプリごとに変える |
 | `K_SERVICE` | Cloud Functions のサービス名。 | URLの組み立てなどに使用 |
 | `LINE_TOKENS_N_TARGETS` | LINE 送信用トークンと送信先IDのマッピング（JSON形式）。 | 複数環境/複数Botのルーティング管理用 |
 
@@ -79,7 +79,7 @@ $firestore = new FirestoreClient();
 - **環境の識別**:
   - テスト環境では、本番環境と区別しやすくするため、画面上部に現在のベースパスとリクエストパスをオーバーレイで表示します。
 - **デプロイとシークレット**:
-  デプロイは GitHub Actions (`.github/workflows/deploy-*.yaml`) で自動化します。機密性の高い環境変数は、GitHub Secrets に保存され、デプロイ時に Cloud Functions の環境変数として設定されます。
+  デプロイは GitHub Actions (`.github/workflows/deploy-*.yaml`) で自動化し、デプロイに必要な機密情報は GitHub Secrets に保存します。APIキーなどのアプリごとのシークレットは GCP Secret Manager に保存し、デプロイ設定からシークレット名を指定して Cloud Functions の環境変数として参照します。
 - 処理状況が分かるように、適宜ログを出力する。ログ出力には monolog を使う。
 
 ---

@@ -6,7 +6,7 @@
 
 ## 概要
 
-本システムは、対象となる各スポーツセンターのWebサイトから開放デーの開催情報をWebクローリング (Jina Reader API) 経由で取得し、OpenAI API を用いて開催日・時間帯・場所・内容などの構造化データを抽出します。抽出されたデータは Google Cloud Firestore に保存され、Web画面上で簡単に閲覧・Googleカレンダーへの登録が可能です。
+本システムは、対象となる各スポーツセンターのWebサイトから開放デーの開催情報をWebクローリング (Jina Reader API) 経由で取得し、Gemini API を用いて開催日・時間帯・場所・内容などの構造化データを抽出します。抽出されたデータは Google Cloud Firestore に保存され、Web画面上で簡単に閲覧・Googleカレンダーへの登録が可能です。
 
 ---
 
@@ -41,7 +41,7 @@ sports-center-open-day/
 │   │   └── CollectionUseCase.php     # スケジュール収集の業務ロジック
 │   ├── Services/
 │   │   ├── CrawlerService.php        # Jina Reader APIによるWebページ取得
-│   │   └── AiParserService.php       # OpenAI APIによる情報抽出（Markdownコードブロック除去・安全パース対応）
+│   │   └── AiParserService.php       # Gemini APIによる情報抽出（Markdownコードブロック除去・安全パース対応）
 │   ├── Repositories/
 │   │   └── FirestoreRepository.php   # Firestoreデータベース操作 (REST transport)
 │   ├── Models/
@@ -66,7 +66,7 @@ sports-center-open-day/
 | 環境変数名 | 必須 | 説明 |
 | :--- | :---: | :--- |
 | `APP_ENV` | **必須** | 実行環境の指定 (`production`, `test`, `local`) |
-| `OPENAI_KEY_SPORTS_CENTER_OPEN_DAY` | **必須** | スケジュール抽出に使用する OpenAI API キー |
+| `GEMINI_API_KEY_SPORTS_CENTER_OPEN_DAY` | **必須** | GCP Secret Manager から取得するスケジュール抽出用 Gemini API キー |
 | `JINA_API_KEY` | 任意 | Jina Reader API の API キー (設定時は認証ヘッダーを付与) |
 
 ---
