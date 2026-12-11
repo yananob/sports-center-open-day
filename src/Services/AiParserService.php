@@ -22,14 +22,17 @@ class AiParserService
 
     private Client $client;
     private string $apiKey;
+    private HttpRetry $httpRetry;
 
     public function __construct(
         private LoggerInterface $logger,
-        ?Client $client = null
+        ?Client $client = null,
+        ?HttpRetry $httpRetry = null
     ) {
         $this->client = $client ?? new Client([
             'timeout' => 60.0,
         ]);
+        $this->httpRetry = $httpRetry ?? new HttpRetry();
         $this->apiKey = AppConfig::getGeminiApiKey();
     }
 
@@ -124,13 +127,17 @@ EOT;
         ]);
 
         try {
-            $response = $this->client->post(self::API_ENDPOINT, [
-                'headers' => [
-                    'x-goog-api-key' => $this->apiKey,
-                    'Content-Type'  => 'application/json',
-                ],
-                'json' => $requestBody,
-            ]);
+            $response = $this->httpRetry->execute(
+                fn () => $this->client->post(self::API_ENDPOINT, [
+                    'headers' => [
+                        'x-goog-api-key' => $this->apiKey,
+                        'Content-Type'  => 'application/json',
+                    ],
+                    'json' => $requestBody,
+                ]),
+                $this->logger,
+                'Gemini API'
+            );
         } catch (GuzzleException $exception) {
             $errorResponse = $exception instanceof RequestException ? $exception->getResponse() : null;
             $this->logger->error("Gemini API request failed.", [
