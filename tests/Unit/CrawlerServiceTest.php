@@ -37,6 +37,75 @@ class CrawlerServiceTest extends TestCase
         $this->assertFalse($request->hasHeader('Authorization'));
     }
 
+    public function testFetchRetriesTemporaryErrorsWithExponentialBackoff(): void
+    {
+        $delays = [];
+        $history = [];
+        $handler = HandlerStack::create(new MockHandler([
+            new Response(503),
+            new Response(502),
+            new Response(200, [], '# Recovered'),
+        ]));
+        $handler->push(Middleware::history($history));
+        $crawler = new CrawlerService(
+            new Client(['handler' => $handler]),
+            null,
+            new \App\Services\HttpRetry(static function (int $seconds) use (&$delays): void {
+                $delays[] = $seconds;
+            })
+        );
+
+        $this->assertSame('# Recovered', $crawler->fetchAsMarkdown('https://example.com'));
+        $this->assertSame([2, 4], $delays);
+        $this->assertCount(3, $history);
+    }
+
+    public function testFetchDoesNotRetryNonRetryableErrors(): void
+    {
+        $delays = [];
+        $history = [];
+        $handler = HandlerStack::create(new MockHandler([
+            new Response(404),
+        ]));
+        $handler->push(Middleware::history($history));
+        $crawler = new CrawlerService(
+            new Client(['handler' => $handler]),
+            null,
+            new \App\Services\HttpRetry(static function (int $seconds) use (&$delays): void {
+                $delays[] = $seconds;
+            })
+        );
+
+        try {
+            $crawler->fetchAsMarkdown('https://example.com');
+            $this->fail('Expected the 404 response to be propagated.');
+        } catch (\GuzzleHttp\Exception\ClientException $exception) {
+            $this->assertSame(404, $exception->getResponse()->getStatusCode());
+        }
+
+        $this->assertSame([], $delays);
+        $this->assertCount(1, $history);
+    }
+
+    public function testFetchUsesRetryAfterForTooManyRequests(): void
+    {
+        $delays = [];
+        $handler = HandlerStack::create(new MockHandler([
+            new Response(429, ['Retry-After' => '7']),
+            new Response(200, [], '# Recovered'),
+        ]));
+        $crawler = new CrawlerService(
+            new Client(['handler' => $handler]),
+            null,
+            new \App\Services\HttpRetry(static function (int $seconds) use (&$delays): void {
+                $delays[] = $seconds;
+            })
+        );
+
+        $this->assertSame('# Recovered', $crawler->fetchAsMarkdown('https://example.com'));
+        $this->assertSame([7], $delays);
+    }
+
     public function testConstructorSetsAuthorizationHeaderWhenApiKeyIsSet(): void
     {
         putenv('JINA_API_KEY=test_api_key_123');

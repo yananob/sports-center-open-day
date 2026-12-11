@@ -65,7 +65,7 @@ function main_event(CloudEventInterface $event): void
     $repository = new FirestoreRepository();
     $useCase = new CollectionUseCase(
         $repository,
-        new CrawlerService(),
+        new CrawlerService(null, $logger),
         new AiParserService($logger),
         $logger
     );

@@ -40,8 +40,9 @@ sports-center-open-day/
 │   ├── UseCases/
 │   │   └── CollectionUseCase.php     # スケジュール収集の業務ロジック
 │   ├── Services/
-│   │   ├── CrawlerService.php        # Jina Reader APIによるWebページ取得
-│   │   └── AiParserService.php       # Gemini APIによる情報抽出（Markdownコードブロック除去・安全パース対応）
+│   │   ├── CrawlerService.php        # Jina Reader APIによるWebページ取得（指数バックオフ付きリトライ）
+│   │   ├── AiParserService.php       # Gemini APIによる情報抽出（指数バックオフ付きリトライ）
+│   │   └── HttpRetry.php             # 外部HTTPリクエストの共通リトライ処理
 │   ├── Repositories/
 │   │   └── FirestoreRepository.php   # Firestoreデータベース操作 (REST transport)
 │   ├── Models/

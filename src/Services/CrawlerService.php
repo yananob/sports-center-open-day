@@ -6,6 +6,10 @@ namespace App\Services;
 
 use App\AppConfig;
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
+use GuzzleHttp\Exception\RequestException;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /**
  * Jina Reader APIを経由して指定WebページをMarkdown形式で取得するサービス。
@@ -13,11 +17,19 @@ use GuzzleHttp\Client;
 class CrawlerService
 {
     private Client $client;
+    private LoggerInterface $logger;
+    private HttpRetry $httpRetry;
 
     public const BASE_URL = 'https://r.jina.ai/';
 
-    public function __construct(?Client $client = null)
-    {
+    public function __construct(
+        ?Client $client = null,
+        ?LoggerInterface $logger = null,
+        ?HttpRetry $httpRetry = null
+    ) {
+        $this->logger = $logger ?? new NullLogger();
+        $this->httpRetry = $httpRetry ?? new HttpRetry();
+
         if ($client !== null) {
             $this->client = $client;
             return;
@@ -46,7 +58,22 @@ class CrawlerService
      */
     public function fetchAsMarkdown(string $url): string
     {
-        $response = $this->client->get(self::BASE_URL . $url);
-        return (string) $response->getBody();
+        try {
+            $response = $this->httpRetry->execute(
+                fn () => $this->client->get(self::BASE_URL . $url),
+                $this->logger,
+                'Jina Reader'
+            );
+            return (string) $response->getBody();
+        } catch (GuzzleException $exception) {
+            $errorResponse = $exception instanceof RequestException ? $exception->getResponse() : null;
+            $this->logger->error('Jina Reader request failed.', [
+                'request_target' => 'Jina Reader',
+                'exception_class' => $exception::class,
+                'exception_message' => $exception->getMessage(),
+                'http_status' => $errorResponse?->getStatusCode(),
+            ]);
+            throw $exception;
+        }
     }
 }
