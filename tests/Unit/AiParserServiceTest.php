@@ -176,6 +176,49 @@ class AiParserServiceTest extends TestCase
         }
     }
 
+    public function testParseSchedulesRetriesTemporaryGeminiErrors(): void
+    {
+        $environmentVariable = 'GEMINI_API_KEY_SPORTS_CENTER_OPEN_DAY';
+        $previousApiKey = getenv($environmentVariable);
+        putenv($environmentVariable . '=test-gemini-api-key');
+
+        $delays = [];
+        $handler = HandlerStack::create(new MockHandler([
+            new Response(503),
+            new Response(200, [], json_encode([
+                'candidates' => [
+                    [
+                        'content' => [
+                            'parts' => [
+                                ['text' => '{"schedules":[{"date":"2026-12-10","activities":"卓球"}]}'],
+                            ],
+                        ],
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR)),
+        ]));
+
+        try {
+            $service = new AiParserService(
+                new NullLogger(),
+                new Client(['handler' => $handler]),
+                new \App\Services\HttpRetry(static function (int $seconds) use (&$delays): void {
+                    $delays[] = $seconds;
+                })
+            );
+            $schedules = $service->parseSchedules('center1', 'Center One', '開放デー情報', 'https://example.com');
+
+            $this->assertCount(1, $schedules);
+            $this->assertSame([2], $delays);
+        } finally {
+            if ($previousApiKey === false) {
+                putenv($environmentVariable);
+            } else {
+                putenv($environmentVariable . '=' . $previousApiKey);
+            }
+        }
+    }
+
     public function testParseSchedulesLogsWhenGeminiApiKeyIsMissing(): void
     {
         $environmentVariable = 'GEMINI_API_KEY_SPORTS_CENTER_OPEN_DAY';
